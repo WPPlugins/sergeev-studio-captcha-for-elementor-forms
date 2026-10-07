@@ -16,6 +16,14 @@
 			return;
 		}
 
+		// Попап Elementor Pro при загрузке лежит в разметке, а при первом
+		// открытии переносится в модальное окно. iframe капчи при переносе
+		// перезагружается и теряет связь с виджетом - токен так и не приходит.
+		// Поэтому капча в попапе ставится только после открытия.
+		if ( container.closest( '[data-elementor-type="popup"]' ) && ! container.closest( '.elementor-popup-modal' ) ) {
+			return;
+		}
+
 		var form = container.closest( 'form.elementor-form' );
 		if ( ! form ) {
 			return;
@@ -110,8 +118,17 @@
 			} );
 		}
 
-		document.addEventListener( 'elementor/popup/show', function () {
+		// Elementor Pro шлёт нативное событие на window, а не на document.
+		window.addEventListener( 'elementor/popup/show', function () {
 			scan( document );
 		} );
+
+		// Старые версии Pro шлют только jQuery-событие на document.
+		// Повторный scan безопасен: уже настроенные виджеты пропускаются.
+		if ( window.jQuery ) {
+			window.jQuery( document ).on( 'elementor/popup/show', function () {
+				scan( document );
+			} );
+		}
 	} );
 })();

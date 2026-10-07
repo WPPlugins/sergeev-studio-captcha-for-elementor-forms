@@ -4,7 +4,7 @@ Tags: captcha, smartcaptcha, smart captcha, elementor forms, anti-spam
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.3.2
+Stable tag: 1.3.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -81,6 +81,9 @@ Yes. Because visitor data (including IP address) is processed by Yandex, you sho
 2. The "Yandex SmartCaptcha" field in the Elementor form editor.
 
 == Changelog ==
+
+= 1.3.3 =
+* Fixed: forms inside Elementor Pro popups never received a captcha token and were rejected. The captcha is now set up when the popup opens.
 
 = 1.3.2 =
 * Admin health-check script moved to a properly enqueued file.
