@@ -105,30 +105,116 @@
 		}, true );
 	}
 
-	function scan( root ) {
-		( root || document ).querySelectorAll( '.ysc-smartcaptcha-widget' ).forEach( setupWidget );
+	var config = window.sscefConfig || {};
+	var apiRequested = false;
+
+	// Режим «все формы»: captcha.js не подключён тегом, грузим его сами и только
+	// когда на странице нашлась форма. Вставленный скриптом тег не видят плагины
+	// оптимизации, которые правят HTML, - локализовать или отложить его они не могут.
+	function loadApi() {
+		if ( apiRequested || window.sscefApiReady || ! config.apiUrl || document.getElementById( 'ysc-api-js' ) ) {
+			return;
+		}
+		apiRequested = true;
+
+		window.sscefApiOnLoad = function () {
+			window.sscefApiReady = true;
+			document.dispatchEvent( new Event( 'sscef:ready' ) );
+		};
+
+		var script = document.createElement( 'script' );
+		script.id = 'ysc-api-js';
+		script.src = config.apiUrl;
+		script.async = true;
+		document.head.appendChild( script );
 	}
 
-	ready( function () {
-		scan( document );
-
-		if ( window.elementorFrontend && window.elementorFrontend.hooks ) {
-			window.elementorFrontend.hooks.addAction( 'frontend/element_ready/form.default', function ( $scope ) {
-				scan( $scope[0] );
-			} );
+	// Режим «все формы»: в каждую форму Elementor Pro без поля капчи добавляем
+	// то же, что выводит поле, - контейнер виджета и скрытый input для токена.
+	// form_id есть только у форм конструктора, так что виджет входа Elementor не трогаем.
+	function injectContainers( root ) {
+		if ( ! config.allForms ) {
+			return;
 		}
 
-		// Elementor Pro шлёт нативное событие на window, а не на document.
-		window.addEventListener( 'elementor/popup/show', function () {
-			scan( document );
+		root.querySelectorAll( 'form.elementor-form' ).forEach( function ( form ) {
+			if ( ! form.querySelector( 'input[name="form_id"]' ) || form.querySelector( '.ysc-smartcaptcha-widget' ) ) {
+				return;
+			}
+
+			var box = document.createElement( 'div' );
+			box.className = 'ysc-smartcaptcha-widget';
+
+			var input = document.createElement( 'input' );
+			input.type = 'hidden';
+			input.className = 'ysc-smartcaptcha-token';
+			input.name = 'sscef_captcha_token';
+			input.value = '';
+
+			form.appendChild( box );
+			form.appendChild( input );
 		} );
+	}
 
-		// Старые версии Pro шлют только jQuery-событие на document.
-		// Повторный scan безопасен: уже настроенные виджеты пропускаются.
-		if ( window.jQuery ) {
-			window.jQuery( document ).on( 'elementor/popup/show', function () {
-				scan( document );
-			} );
+	function scan( root ) {
+		root = root || document;
+		injectContainers( root );
+
+		var widgets = root.querySelectorAll( '.ysc-smartcaptcha-widget' );
+		if ( ! widgets.length ) {
+			return;
 		}
-	} );
+
+		if ( ! window.sscefApiReady ) {
+			loadApi();
+			ready( function () {
+				scan( root );
+			} );
+			return;
+		}
+
+		widgets.forEach( setupWidget );
+	}
+
+	scan( document );
+
+	// Формы, появившиеся позже: попапы Elementor Pro (при каждом открытии их
+	// содержимое вставляется заново), подгрузка через AJAX. Хуки Elementor здесь
+	// ненадёжны: с отложенным JS (WP Rocket и др.) elementorFrontend появляется
+	// позже нашего скрипта.
+	var rescanTimer = null;
+
+	function rescanSoon() {
+		if ( rescanTimer ) {
+			return;
+		}
+		rescanTimer = setTimeout( function () {
+			rescanTimer = null;
+			scan( document );
+		}, 50 );
+	}
+
+	if ( window.MutationObserver ) {
+		new MutationObserver( function ( mutations ) {
+			for ( var i = 0; i < mutations.length; i++ ) {
+				var added = mutations[ i ].addedNodes;
+				for ( var j = 0; j < added.length; j++ ) {
+					var node = added[ j ];
+					if ( node.nodeType === 1 && ( node.matches( 'form, .ysc-smartcaptcha-widget' ) || node.querySelector( 'form, .ysc-smartcaptcha-widget' ) ) ) {
+						rescanSoon();
+						return;
+					}
+				}
+			}
+		} ).observe( document.body, { childList: true, subtree: true } );
+	}
+
+	// Elementor Pro шлёт нативное событие на window, старые версии - только
+	// jQuery-событие на document. Повторный scan безопасен: уже настроенные
+	// виджеты пропускаются.
+	window.addEventListener( 'elementor/popup/show', rescanSoon );
+
+	if ( window.jQuery ) {
+		window.jQuery( document ).on( 'elementor/popup/show', rescanSoon );
+	}
 })();

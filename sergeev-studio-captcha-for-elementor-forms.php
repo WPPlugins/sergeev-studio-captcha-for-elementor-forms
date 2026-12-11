@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Sergeev Studio Captcha for Elementor Forms with Yandex SmartCaptcha
  * Description: Invisible bot and spam protection for Elementor Pro forms with the third-party Yandex SmartCaptcha service.
- * Version: 1.3.3
+ * Version: 1.4.0
  * Author: Sergeev Studio
  * Author URI: https://sergeev.studio
  * Requires at least: 6.5
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SSCEF_VERSION', '1.3.3' );
+define( 'SSCEF_VERSION', '1.4.0' );
 define( 'SSCEF_PATH', plugin_dir_path( __FILE__ ) );
 define( 'SSCEF_URL', plugin_dir_url( __FILE__ ) );
 define( 'SSCEF_BASENAME', plugin_basename( __FILE__ ) );
@@ -69,6 +69,8 @@ final class SSCEF_Plugin {
 		);
 
 		add_action( 'wp_enqueue_scripts', array( 'SSCEF_Field', 'register_assets' ), 5 );
+
+		add_action( 'elementor_pro/forms/validation', array( 'SSCEF_Field', 'validate_all_forms' ), 10, 2 );
 	}
 
 	public function missing_elementor_pro_notice() {

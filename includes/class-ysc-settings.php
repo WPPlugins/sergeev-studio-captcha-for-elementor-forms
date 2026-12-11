@@ -99,6 +99,14 @@ class SSCEF_Settings {
 			'sscef_main_section'
 		);
 
+		add_settings_field(
+			'all_forms',
+			__( 'Все формы', 'sergeev-studio-captcha-for-elementor-forms' ),
+			array( $this, 'field_all_forms' ),
+			'ysc-smartcaptcha',
+			'sscef_main_section'
+		);
+
 		add_settings_section(
 			'sscef_behavior_section',
 			__( 'Поведение при недоступности Yandex', 'sergeev-studio-captcha-for-elementor-forms' ),
@@ -122,6 +130,7 @@ class SSCEF_Settings {
 			'site_key'    => isset( $input['site_key'] ) ? sanitize_text_field( $input['site_key'] ) : '',
 			'server_key'  => isset( $input['server_key'] ) ? sanitize_text_field( $input['server_key'] ) : '',
 			'strict_mode' => empty( $input['strict_mode'] ) ? 0 : 1,
+			'all_forms'   => empty( $input['all_forms'] ) ? 0 : 1,
 		);
 	}
 
@@ -132,6 +141,7 @@ class SSCEF_Settings {
 				'site_key'    => '',
 				'server_key'  => '',
 				'strict_mode' => 0,
+				'all_forms'   => 0,
 			)
 		);
 	}
@@ -161,6 +171,17 @@ class SSCEF_Settings {
 			esc_attr( self::OPTION_NAME ),
 			checked( ! empty( $options['strict_mode'] ), true, false ),
 			esc_html__( 'Блокировать отправку формы, если проверить токен у Yandex не удалось', 'sergeev-studio-captcha-for-elementor-forms' )
+		);
+	}
+
+	public function field_all_forms() {
+		$options = self::get_options();
+		printf(
+			'<label><input type="checkbox" name="%1$s[all_forms]" value="1" %2$s> %3$s</label><p class="description">%4$s</p>',
+			esc_attr( self::OPTION_NAME ),
+			checked( ! empty( $options['all_forms'] ), true, false ),
+			esc_html__( 'Защищать все формы Elementor Pro автоматически', 'sergeev-studio-captcha-for-elementor-forms' ),
+			esc_html__( 'Капча добавляется в каждую форму сайта, включая формы во всплывающих окнах, — добавлять поле вручную не нужно. Скрипт Яндекса загружается только на страницах, где есть форма. После включения сбросьте кэш плагина оптимизации, если он есть.', 'sergeev-studio-captcha-for-elementor-forms' )
 		);
 	}
 
@@ -497,7 +518,11 @@ class SSCEF_Settings {
 				</div>
 			<?php else : ?>
 				<div class="notice notice-success">
-					<p><?php esc_html_e( 'Ключи заданы. Теперь в редакторе формы Elementor добавьте поле типа «Yandex SmartCaptcha» в те формы, которые нужно защитить.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
+					<?php if ( ! empty( $options['all_forms'] ) ) : ?>
+						<p><?php esc_html_e( 'Ключи заданы. Включена защита всех форм Elementor Pro — поле капчи добавлять не нужно.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
+					<?php else : ?>
+						<p><?php esc_html_e( 'Ключи заданы. Теперь в редакторе формы Elementor добавьте поле типа «Yandex SmartCaptcha» в те формы, которые нужно защитить, или включите ниже защиту всех форм.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
+					<?php endif; ?>
 				</div>
 			<?php endif; ?>
 
@@ -526,7 +551,9 @@ class SSCEF_Settings {
 			<div id="ysc-health-results"></div>
 
 			<h2><?php esc_html_e( 'Защищённые формы', 'sergeev-studio-captcha-for-elementor-forms' ); ?></h2>
-			<?php if ( $forms ) : ?>
+			<?php if ( ! empty( $options['all_forms'] ) ) : ?>
+				<p><?php esc_html_e( 'Включена защита всех форм: капча стоит в каждой форме Elementor Pro на сайте.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
+			<?php elseif ( $forms ) : ?>
 				<table class="widefat striped" style="max-width:820px;">
 					<thead>
 						<tr>

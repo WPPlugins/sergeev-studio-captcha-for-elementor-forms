@@ -20,26 +20,46 @@ class SSCEF_Field extends \ElementorPro\Modules\Forms\Fields\Field_Base {
 			'before'
 		);
 
+		$options   = SSCEF_Settings::get_options();
+		$all_forms = self::all_forms_active();
+
+		// В режиме «все формы» captcha.js не подключается тегом: ysc-invisible.js
+		// сам загрузит его, только если на странице нашлась форма Elementor.
 		wp_register_script(
 			'ysc-invisible',
 			SSCEF_URL . 'assets/js/ysc-invisible.js',
-			array( 'ysc-api' ),
+			$all_forms ? array() : array( 'ysc-api' ),
 			SSCEF_VERSION,
 			true
 		);
 
-		$options = SSCEF_Settings::get_options();
-
-		wp_localize_script(
-			'ysc-invisible',
-			'sscefConfig',
-			array(
-				'siteKey'         => $options['site_key'],
-				'fallbackTimeout' => 8000,
-			)
+		$config = array(
+			'siteKey'         => $options['site_key'],
+			'fallbackTimeout' => 8000,
 		);
+		if ( $all_forms ) {
+			$config['allForms'] = 1;
+			$config['apiUrl']   = 'https://smartcaptcha.yandexcloud.net/captcha.js?render=onload&onload=sscefApiOnLoad';
+		}
+
+		wp_localize_script( 'ysc-invisible', 'sscefConfig', $config );
 
 		self::register_optimization_exclusions();
+
+		if ( $all_forms ) {
+			// Elementor кэширует HTML виджетов, и на закэшированной странице хуки
+			// отрисовки формы не срабатывают. Поэтому без проверки «есть ли форма»:
+			// скрипт маленький и локальный, а к Яндексу обращается, только найдя форму.
+			wp_enqueue_script( 'ysc-invisible' );
+		}
+	}
+
+	/**
+	 * Режим «Защищать все формы» включён и ключи заданы.
+	 */
+	public static function all_forms_active(): bool {
+		$options = SSCEF_Settings::get_options();
+		return ! empty( $options['all_forms'] ) && ! empty( $options['site_key'] ) && ! empty( $options['server_key'] );
 	}
 
 	/**
@@ -172,17 +192,56 @@ class SSCEF_Field extends \ElementorPro\Modules\Forms\Fields\Field_Base {
 	}
 
 	public function validation( $field, $record, $ajax_handler ): void {
+		self::verify( $field['id'], self::get_form_label( $record, isset( $field['id'] ) ? (string) $field['id'] : '' ), $ajax_handler );
+	}
+
+	/**
+	 * Режим «Защищать все формы»: проверка форм, в которых нет поля капчи.
+	 * Формы с полем проверяет само поле (validation() выше) — второй раз не проверяем.
+	 */
+	public static function validate_all_forms( $record, $ajax_handler ): void {
+		// Без любого из ключей капча на странице не ставится — значит, и не проверяем,
+		// иначе заблокировали бы все формы сайта.
+		if ( ! self::all_forms_active() ) {
+			return;
+		}
+
+		$fields = $record->get_form_settings( 'form_fields' );
+		foreach ( (array) $fields as $field ) {
+			if ( isset( $field['field_type'] ) && 'sscef_smartcaptcha' === $field['field_type'] ) {
+				return;
+			}
+		}
+
+		$before = count( (array) $ajax_handler->errors );
+
+		self::verify( 'sscef_captcha', self::get_form_label( $record, '' ), $ajax_handler );
+
+		// Ошибка с ключом, которого нет среди полей формы, не выводится под полем —
+		// дублируем её общим сообщением формы.
+		if ( count( (array) $ajax_handler->errors ) > $before && method_exists( $ajax_handler, 'add_error_message' ) ) {
+			$ajax_handler->add_error_message( self::error_message() );
+		}
+	}
+
+	private static function error_message(): string {
+		return (string) apply_filters(
+			'sscef_error_message',
+			__( 'Проверка на робота не пройдена. Обновите страницу и попробуйте снова.', 'sergeev-studio-captcha-for-elementor-forms' )
+		);
+	}
+
+	/**
+	 * Проверка токена у Яндекса. При отказе добавляет ошибку $error_key в $ajax_handler.
+	 */
+	private static function verify( string $error_key, string $form_label, $ajax_handler ): void {
 		$options = SSCEF_Settings::get_options();
 
 		if ( empty( $options['server_key'] ) ) {
 			return;
 		}
 
-		$message    = apply_filters(
-			'sscef_error_message',
-			__( 'Проверка на робота не пройдена. Обновите страницу и попробуйте снова.', 'sergeev-studio-captcha-for-elementor-forms' )
-		);
-		$form_label = $this->get_form_label( $field, $record );
+		$message = self::error_message();
 
 		// Токен намеренно передаётся вне form_fields[...], чтобы не попадать
 		// в [all-fields] и уведомления (email/Telegram/webhook) как обычное поле.
@@ -191,7 +250,7 @@ class SSCEF_Field extends \ElementorPro\Modules\Forms\Fields\Field_Base {
 		$token = isset( $_POST['sscef_captcha_token'] ) ? sanitize_text_field( wp_unslash( $_POST['sscef_captcha_token'] ) ) : '';
 
 		if ( empty( $token ) ) {
-			$ajax_handler->add_error( $field['id'], $message );
+			$ajax_handler->add_error( $error_key, $message );
 			SSCEF_Settings::record_event( 'blocked' );
 			SSCEF_Settings::record_block_log( 'empty_token', $form_label );
 			return;
@@ -202,7 +261,7 @@ class SSCEF_Field extends \ElementorPro\Modules\Forms\Fields\Field_Base {
 			'body'    => array(
 				'secret' => $options['server_key'],
 				'token'  => $token,
-				'ip'     => $this->get_client_ip(),
+				'ip'     => self::get_client_ip(),
 			),
 		);
 
@@ -216,14 +275,14 @@ class SSCEF_Field extends \ElementorPro\Modules\Forms\Fields\Field_Base {
 		if ( is_wp_error( $response ) ) {
 			// Сервис Yandex недоступен с нашего сервера. Пишем в лог не чаще раза в минуту.
 			if ( ! get_transient( 'sscef_log_throttle' ) ) {
-				$this->log( 'не удалось проверить токен (' . $response->get_error_message() . ')' );
+				self::log( 'не удалось проверить токен (' . $response->get_error_message() . ')' );
 				set_transient( 'sscef_log_throttle', 1, MINUTE_IN_SECONDS );
 			}
 
 			$strict = (bool) apply_filters( 'sscef_strict_mode', ! empty( $options['strict_mode'] ) );
 
 			if ( $strict ) {
-				$ajax_handler->add_error( $field['id'], $message );
+				$ajax_handler->add_error( $error_key, $message );
 				SSCEF_Settings::record_event( 'blocked' );
 				SSCEF_Settings::record_block_log( 'strict_unreachable', $form_label );
 			} else {
@@ -236,7 +295,7 @@ class SSCEF_Field extends \ElementorPro\Modules\Forms\Fields\Field_Base {
 		$body = json_decode( wp_remote_retrieve_body( $response ), true );
 
 		if ( ! isset( $body['status'] ) || 'ok' !== $body['status'] ) {
-			$ajax_handler->add_error( $field['id'], $message );
+			$ajax_handler->add_error( $error_key, $message );
 			SSCEF_Settings::record_event( 'blocked' );
 			SSCEF_Settings::record_block_log( 'rejected', $form_label );
 			return;
@@ -252,7 +311,7 @@ class SSCEF_Field extends \ElementorPro\Modules\Forms\Fields\Field_Base {
 	 * позволяет включить принудительно. Действие `sscef_log` — точка подключения
 	 * внешних логгеров. Сборка для wp.org убирает вызов PHP-лога, оставляя `sscef_log`.
 	 */
-	private function log( string $message ): void {
+	private static function log( string $message ): void {
 		// wp.org-сборка: без error_log, только событие для внешних логгеров.
 		do_action( 'sscef_log', $message );
 	}
@@ -260,17 +319,17 @@ class SSCEF_Field extends \ElementorPro\Modules\Forms\Fields\Field_Base {
 	/**
 	 * Человекочитаемое имя формы для журнала блокировок.
 	 */
-	private function get_form_label( $field, $record ): string {
+	private static function get_form_label( $record, string $fallback ): string {
 		if ( is_object( $record ) && method_exists( $record, 'get_form_settings' ) ) {
 			$name = $record->get_form_settings( 'form_name' );
 			if ( is_string( $name ) && '' !== $name ) {
 				return $name;
 			}
 		}
-		return isset( $field['id'] ) ? (string) $field['id'] : '';
+		return $fallback;
 	}
 
-	private function get_client_ip(): string {
+	private static function get_client_ip(): string {
 		foreach ( array( 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR' ) as $key ) {
 			if ( ! empty( $_SERVER[ $key ] ) ) {
 				$parts = explode( ',', sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) ) );
