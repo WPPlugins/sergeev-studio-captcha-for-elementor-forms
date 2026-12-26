@@ -1,10 +1,10 @@
-=== Sergeev Studio Captcha for Elementor Forms with Yandex SmartCaptcha ===
+=== s.st – Yandex SmartCaptcha for Elementor Forms ===
 Contributors: sergeevstudio
 Tags: captcha, smartcaptcha, smart captcha, elementor forms, anti-spam
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -82,6 +82,11 @@ Yes. Because visitor data (including IP address) is processed by Yandex, you sho
 2. The "Yandex SmartCaptcha" field in the Elementor form editor.
 
 == Changelog ==
+
+= 1.4.2 =
+* Renamed the plugin to s.st – Yandex SmartCaptcha for Elementor Forms.
+* Added a link to leave a review in the settings header.
+* Close the review prompt or the studio card to hide it for seven days on your account. Each has its own timer. Following a link leaves both visible.
 
 = 1.4.1 =
 * Redesigned the settings screen for desktop and mobile, with clearer instructions for choosing which forms to protect.

@@ -10,6 +10,12 @@ class SSCEF_Settings {
 	const LOG_OPTION   = 'sscef_log';
 	const LOG_LIMIT    = 20;
 
+	// Разные ключи, чтобы одновременное закрытие двух блоков не затирало сроки.
+	const PROMPT_OPTIONS = array(
+		'studio' => 'sscef_studio_hidden_until',
+		'review' => 'sscef_review_hidden_until',
+	);
+
 	/** @var array<string,int> Накопленные за запрос события статистики. */
 	private static $pending_events = array();
 
@@ -27,6 +33,7 @@ class SSCEF_Settings {
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 		add_action( 'wp_ajax_sscef_health_check', array( $this, 'ajax_health_check' ) );
+		add_action( 'wp_ajax_sscef_dismiss_prompt', array( $this, 'ajax_dismiss_prompt' ) );
 		add_action( 'save_post', array( __CLASS__, 'clear_forms_cache' ) );
 		add_action( 'elementor/editor/after_save', array( __CLASS__, 'clear_forms_cache' ) );
 	}
@@ -49,11 +56,13 @@ class SSCEF_Settings {
 			'ysc-admin',
 			'sscefAdmin',
 			array(
-				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
-				'nonce'   => wp_create_nonce( 'sscef_health_check' ),
-				'strFail' => __( 'Не удалось выполнить проверку.', 'sergeev-studio-captcha-for-elementor-forms' ),
-				'strNet'  => __( 'Ошибка сети при проверке.', 'sergeev-studio-captcha-for-elementor-forms' ),
-				'strSave' => __( 'Сохраните изменения перед проверкой связи.', 'sergeev-studio-captcha-for-elementor-forms' ),
+				'ajaxUrl'      => admin_url( 'admin-ajax.php' ),
+				'nonce'        => wp_create_nonce( 'sscef_health_check' ),
+				'dismissNonce' => wp_create_nonce( 'sscef_dismiss_prompt' ),
+				'strDismiss'   => __( 'Не удалось скрыть блок на неделю. Обновите страницу и попробуйте ещё раз.', 'sergeev-studio-captcha-for-elementor-forms' ),
+				'strFail'      => __( 'Не удалось выполнить проверку.', 'sergeev-studio-captcha-for-elementor-forms' ),
+				'strNet'       => __( 'Ошибка сети при проверке.', 'sergeev-studio-captcha-for-elementor-forms' ),
+				'strSave'      => __( 'Сохраните изменения перед проверкой связи.', 'sergeev-studio-captcha-for-elementor-forms' ),
 			)
 		);
 	}
@@ -333,6 +342,26 @@ class SSCEF_Settings {
 		return $found;
 	}
 
+	public function ajax_dismiss_prompt() {
+		check_ajax_referer( 'sscef_dismiss_prompt' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( null, 403 );
+		}
+
+		$prompt = isset( $_POST['prompt'] ) && is_string( $_POST['prompt'] ) ? sanitize_key( wp_unslash( $_POST['prompt'] ) ) : '';
+		if ( ! isset( self::PROMPT_OPTIONS[ $prompt ] ) ) {
+			wp_send_json_error( null, 400 );
+		}
+
+		$option = self::PROMPT_OPTIONS[ $prompt ];
+		$until  = time() + WEEK_IN_SECONDS;
+		// update_user_option() также возвращает false при повторной записи того же значения.
+		if ( ! update_user_option( get_current_user_id(), $option, $until ) && (int) get_user_option( $option ) < $until ) {
+			wp_send_json_error( null, 500 );
+		}
+		wp_send_json_success( array( 'until' => $until ) );
+	}
+
 	public function ajax_health_check() {
 		check_ajax_referer( 'sscef_health_check' );
 
@@ -433,6 +462,12 @@ class SSCEF_Settings {
 		$keys_ok    = ! empty( $options['site_key'] ) && ! empty( $options['server_key'] );
 		$forms      = $keys_ok && empty( $options['all_forms'] ) ? self::get_protected_forms() : array();
 		$log        = self::get_log();
+
+		$hidden_prompts = array();
+		$now            = time();
+		foreach ( self::PROMPT_OPTIONS as $prompt => $option ) {
+			$hidden_prompts[ $prompt ] = (int) get_user_option( $option ) > $now;
+		}
 
 		require SSCEF_PATH . 'includes/views/settings.php';
 	}

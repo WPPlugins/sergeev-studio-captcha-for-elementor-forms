@@ -17,9 +17,26 @@ $sscef_has_secret = ! empty( $options['server_key'] );
 			<h1>Yandex SmartCaptcha</h1>
 			<p><?php esc_html_e( 'Защита форм Elementor Pro от спама', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
 		</div>
+		<?php if ( empty( $hidden_prompts['review'] ) ) : ?>
+			<div class="ysc-review" data-ysc-prompt="review" hidden>
+				<span><?php esc_html_e( 'Нравится плагин?', 'sergeev-studio-captcha-for-elementor-forms' ); ?></span>
+				<a href="https://wordpress.org/support/plugin/sergeev-studio-captcha-for-elementor-forms/reviews/#new-post" target="_blank" rel="noopener noreferrer">
+					<svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+						<path fill="#ffc542" stroke="#26282d" stroke-width="1.65" stroke-linejoin="round" d="m12 2.2 3.04 6.25 6.88 1.02-4.95 4.86 1.17 6.85L12 17.96l-6.14 3.22 1.17-6.85-4.95-4.86 6.88-1.02Z"/>
+					</svg>
+					<?php esc_html_e( 'Оставить отзыв', 'sergeev-studio-captcha-for-elementor-forms' ); ?>
+					<span aria-hidden="true">↗</span>
+				</a>
+				<button type="button" class="ysc-dismiss" title="<?php esc_attr_e( 'Скрыть просьбу об отзыве на 7 дней', 'sergeev-studio-captcha-for-elementor-forms' ); ?>">
+					<span class="dashicons dashicons-no-alt" aria-hidden="true"></span>
+					<span class="screen-reader-text"><?php esc_html_e( 'Скрыть просьбу об отзыве на 7 дней', 'sergeev-studio-captcha-for-elementor-forms' ); ?></span>
+				</button>
+			</div>
+		<?php endif; ?>
 	</header>
 	<hr class="wp-header-end">
 	<?php settings_errors(); ?>
+	<p id="ysc-dismiss-error" role="alert" hidden></p>
 
 	<div class="ysc-layout">
 		<div class="ysc-column">
@@ -170,13 +187,18 @@ $sscef_has_secret = ! empty( $options['server_key'] );
 					<?php endif; ?>
 				</div>
 			</section>
-			<aside class="ysc-studio" aria-label="Sergeev Studio" hidden>
-				<img src="<?php echo esc_url( SSCEF_URL . 'assets/images/sergeev-studio.svg' ); ?>" width="137" height="36" alt="Sergeev Studio">
-				<strong><?php esc_html_e( 'Сайты и плагины для WordPress', 'sergeev-studio-captcha-for-elementor-forms' ); ?></strong>
-				<p><?php esc_html_e( 'Разработка под ваши задачи и SEO-продвижение в Яндексе и Google.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
-				<a href="https://sergeev.studio/" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Сайт студии', 'sergeev-studio-captcha-for-elementor-forms' ); ?> <span aria-hidden="true">↗</span></a>
-				<button type="button" aria-label="<?php esc_attr_e( 'Скрыть баннер Sergeev Studio в этом браузере', 'sergeev-studio-captcha-for-elementor-forms' ); ?>"><span class="dashicons dashicons-no-alt" aria-hidden="true"></span></button>
-			</aside>
+			<?php if ( empty( $hidden_prompts['studio'] ) ) : ?>
+				<aside class="ysc-studio" data-ysc-prompt="studio" aria-label="Sergeev Studio" hidden>
+					<img src="<?php echo esc_url( SSCEF_URL . 'assets/images/sergeev-studio.svg' ); ?>" width="137" height="36" alt="Sergeev Studio">
+					<strong><?php esc_html_e( 'Сайты и плагины для WordPress', 'sergeev-studio-captcha-for-elementor-forms' ); ?></strong>
+					<p><?php esc_html_e( 'Разработка под ваши задачи и SEO-продвижение в Яндексе и Google.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
+					<a href="https://sergeev.studio/" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Сайт студии', 'sergeev-studio-captcha-for-elementor-forms' ); ?> <span aria-hidden="true">↗</span></a>
+					<button type="button" class="ysc-dismiss" title="<?php esc_attr_e( 'Скрыть баннер Sergeev Studio на 7 дней', 'sergeev-studio-captcha-for-elementor-forms' ); ?>">
+						<span class="dashicons dashicons-no-alt" aria-hidden="true"></span>
+						<span class="screen-reader-text"><?php esc_html_e( 'Скрыть баннер Sergeev Studio на 7 дней', 'sergeev-studio-captcha-for-elementor-forms' ); ?></span>
+					</button>
+				</aside>
+			<?php endif; ?>
 		</div>
 	</div>
 </div>

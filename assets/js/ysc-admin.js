@@ -5,25 +5,35 @@
 	var btn = document.getElementById( 'ysc-health-run' );
 	var out = document.getElementById( 'ysc-health-results' );
 	var sp = document.getElementById( 'ysc-health-spinner' );
-	var studio = document.querySelector( '.ysc-studio' );
+	var dismissError = document.getElementById( 'ysc-dismiss-error' );
 	var form = document.getElementById( 'ysc-settings-form' );
 
-	if ( studio ) {
-		var dismissedKey = 'sscef_studio_hidden:' + location.pathname;
-		try {
-			studio.hidden = localStorage.getItem( dismissedKey ) === '1';
-		} catch ( error ) {
-			studio.hidden = false;
-		}
-		studio.querySelector( 'button' ).addEventListener( 'click', function () {
-			studio.hidden = true;
-			try {
-				localStorage.setItem( dismissedKey, '1' );
-			} catch ( error ) {
-				// При запрете хранилища баннер скрывается до перезагрузки.
-			}
+	// Только крестик запускает отсчёт. Переходы по ссылкам не меняют состояние.
+	document.querySelectorAll( '.ysc-settings [data-ysc-prompt]' ).forEach( function ( block ) {
+		var close = block.querySelector( '.ysc-dismiss' );
+		block.hidden = false;
+		close.addEventListener( 'click', function () {
+			var data = new FormData();
+			data.append( 'action', 'sscef_dismiss_prompt' );
+			data.append( '_ajax_nonce', cfg.dismissNonce );
+			data.append( 'prompt', block.dataset.yscPrompt );
+			close.disabled = true;
+			dismissError.hidden = true;
+			fetch( cfg.ajaxUrl, { method: 'POST', body: data, credentials: 'same-origin', keepalive: true } )
+				.then( function ( r ) { return r.json(); } )
+				.then( function ( result ) {
+					if ( ! result || ! result.success ) {
+						throw new Error( cfg.strDismiss );
+					}
+					block.hidden = true;
+				} )
+				.catch( function () {
+					close.disabled = false;
+					dismissError.textContent = cfg.strDismiss;
+					dismissError.hidden = false;
+				} );
 		} );
-	}
+	} );
 
 	if ( ! btn || ! out || ! form ) {
 		return;

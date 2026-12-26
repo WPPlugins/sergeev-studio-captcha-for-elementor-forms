@@ -23,6 +23,53 @@
 	flex-shrink: 0;
 }
 
+.ysc-review:not([hidden]) {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-inline-start: auto;
+	color: var(--muted);
+}
+
+.ysc-review a {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	padding: 9px 14px;
+	border: 1px solid #d5d9de;
+	border-radius: 9px;
+	background: #fff;
+	color: var(--ink);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.ysc-review a:hover {
+	border-color: #9298a0;
+}
+
+.ysc-review button {
+	border: 0;
+	background: transparent;
+	padding: 5px;
+	color: var(--muted);
+	cursor: pointer;
+}
+
+.ysc-review button:hover {
+	color: var(--ink);
+}
+
+.ysc-settings .ysc-dismiss:disabled {
+	cursor: wait;
+	opacity: .6;
+}
+
+.ysc-review :is(button, a):focus-visible {
+	outline: 2px solid var(--ink);
+	outline-offset: 3px;
+}
+
 .ysc-settings .ysc-heading h1 {
 	font-size: 26px;
 	font-weight: 650;
@@ -521,6 +568,30 @@
 
 	.ysc-panel input:is([type=text], [type=password]) {
 		font-size: 16px;
+	}
+}
+
+@media (max-width: 930px) {
+	.ysc-settings .ysc-heading {
+		flex-wrap: wrap;
+	}
+
+	.ysc-review:not([hidden]) {
+		flex-wrap: wrap;
+		margin-inline-start: 0;
+		gap: 6px;
+		font-size: 13px;
+	}
+
+	.ysc-review a {
+		gap: 6px;
+		padding: 7px 10px;
+	}
+}
+
+@media (max-width: 374px) {
+	.ysc-review > span {
+		display: none;
 	}
 }
 
