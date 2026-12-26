@@ -5,10 +5,44 @@
 	var btn = document.getElementById( 'ysc-health-run' );
 	var out = document.getElementById( 'ysc-health-results' );
 	var sp = document.getElementById( 'ysc-health-spinner' );
+	var studio = document.querySelector( '.ysc-studio' );
+	var form = document.getElementById( 'ysc-settings-form' );
 
-	if ( ! btn || ! out ) {
+	if ( studio ) {
+		var dismissedKey = 'sscef_studio_hidden:' + location.pathname;
+		try {
+			studio.hidden = localStorage.getItem( dismissedKey ) === '1';
+		} catch ( error ) {
+			studio.hidden = false;
+		}
+		studio.querySelector( 'button' ).addEventListener( 'click', function () {
+			studio.hidden = true;
+			try {
+				localStorage.setItem( dismissedKey, '1' );
+			} catch ( error ) {
+				// При запрете хранилища баннер скрывается до перезагрузки.
+			}
+		} );
+	}
+
+	if ( ! btn || ! out || ! form ) {
 		return;
 	}
+
+	// Проверка обращается к сохранённым ключам. Скрываем устаревшие результаты.
+	var unsaved = false;
+	var clearKey = form.querySelector( 'input[name$="[clear_server_key]"]' );
+	if ( clearKey ) {
+		clearKey.addEventListener( 'change', function () {
+			document.getElementById( 'ysc-server-key' ).disabled = clearKey.checked;
+		} );
+	}
+
+	form.addEventListener( 'input', function () {
+		unsaved = true;
+		btn.disabled = true;
+		out.textContent = cfg.strSave;
+	}, { once: true } );
 
 	function esc( s ) {
 		var d = document.createElement( 'div' );
@@ -16,25 +50,27 @@
 		return d.innerHTML;
 	}
 
-	function render( res ) {
-		btn.disabled = false;
+	function render( res, errorMessage ) {
 		if ( sp ) {
 			sp.classList.remove( 'is-active' );
 		}
+		if ( unsaved ) {
+			return;
+		}
+		btn.disabled = false;
 
 		if ( ! res || ! res.success ) {
-			out.textContent = cfg.strFail || '';
+			out.textContent = errorMessage || cfg.strFail || '';
 			return;
 		}
 
-		var icons = { ok: '✅', warn: '⚠️', fail: '❌' };
-		var html = '<table class="widefat striped" style="max-width:820px;margin-top:8px;"><tbody>';
+		var icons = { ok: 'yes-alt', warn: 'warning', fail: 'dismiss' };
+		var html = '<table><tbody>';
 
 		( res.data.checks || [] ).forEach( function ( c ) {
 			html += '<tr>' +
-				'<td style="width:32px;font-size:16px;">' + ( icons[ c.status ] || '' ) + '</td>' +
-				'<td style="width:220px;"><strong>' + esc( c.label ) + '</strong></td>' +
-				'<td>' + esc( c.detail ) + '</td>' +
+				'<td><span aria-hidden="true" class="dashicons dashicons-' + ( icons[ c.status ] || 'info' ) + '"></span></td>' +
+				'<td><strong>' + esc( c.label ) + '</strong>' + esc( c.detail ) + '</td>' +
 				'</tr>';
 		} );
 
@@ -57,11 +93,7 @@
 			.then( function ( r ) { return r.json(); } )
 			.then( render )
 			.catch( function () {
-				btn.disabled = false;
-				if ( sp ) {
-					sp.classList.remove( 'is-active' );
-				}
-				out.textContent = cfg.strNet || '';
+				render( null, cfg.strNet );
 			} );
 	} );
 } )();

@@ -36,6 +36,7 @@ class SSCEF_Settings {
 			return;
 		}
 
+		wp_enqueue_style( 'ysc-admin', SSCEF_URL . 'assets/css/ysc-admin.css', array(), SSCEF_VERSION );
 		wp_enqueue_script(
 			'ysc-admin',
 			SSCEF_URL . 'assets/js/ysc-admin.js',
@@ -52,6 +53,7 @@ class SSCEF_Settings {
 				'nonce'   => wp_create_nonce( 'sscef_health_check' ),
 				'strFail' => __( 'Не удалось выполнить проверку.', 'sergeev-studio-captcha-for-elementor-forms' ),
 				'strNet'  => __( 'Ошибка сети при проверке.', 'sergeev-studio-captcha-for-elementor-forms' ),
+				'strSave' => __( 'Сохраните изменения перед проверкой связи.', 'sergeev-studio-captcha-for-elementor-forms' ),
 			)
 		);
 	}
@@ -73,62 +75,19 @@ class SSCEF_Settings {
 
 	public function register_settings() {
 		register_setting( 'sscef_settings_group', self::OPTION_NAME, array( $this, 'sanitize' ) );
-
-		add_settings_section(
-			'sscef_main_section',
-			__( 'Ключи Yandex SmartCaptcha', 'sergeev-studio-captcha-for-elementor-forms' ),
-			function () {
-				echo '<p>' . esc_html__( 'Ключи выдаются в Yandex Cloud (SmartCaptcha → создать капчу). Site key используется на фронтенде, Server key — для проверки на сервере.', 'sergeev-studio-captcha-for-elementor-forms' ) . '</p>';
-			},
-			'ysc-smartcaptcha'
-		);
-
-		add_settings_field(
-			'site_key',
-			__( 'Site key (клиентский ключ)', 'sergeev-studio-captcha-for-elementor-forms' ),
-			array( $this, 'field_site_key' ),
-			'ysc-smartcaptcha',
-			'sscef_main_section'
-		);
-
-		add_settings_field(
-			'server_key',
-			__( 'Server key (серверный ключ)', 'sergeev-studio-captcha-for-elementor-forms' ),
-			array( $this, 'field_server_key' ),
-			'ysc-smartcaptcha',
-			'sscef_main_section'
-		);
-
-		add_settings_field(
-			'all_forms',
-			__( 'Все формы', 'sergeev-studio-captcha-for-elementor-forms' ),
-			array( $this, 'field_all_forms' ),
-			'ysc-smartcaptcha',
-			'sscef_main_section'
-		);
-
-		add_settings_section(
-			'sscef_behavior_section',
-			__( 'Поведение при недоступности Yandex', 'sergeev-studio-captcha-for-elementor-forms' ),
-			function () {
-				echo '<p>' . esc_html__( 'Если сервер сайта не смог связаться с Yandex для проверки токена, по умолчанию форма всё равно отправляется — чтобы не терять реальные заявки. Такие случаи пишутся в журнал ошибок PHP и в статистику ниже.', 'sergeev-studio-captcha-for-elementor-forms' ) . '</p>';
-			},
-			'ysc-smartcaptcha'
-		);
-
-		add_settings_field(
-			'strict_mode',
-			__( 'Строгий режим', 'sergeev-studio-captcha-for-elementor-forms' ),
-			array( $this, 'field_strict_mode' ),
-			'ysc-smartcaptcha',
-			'sscef_behavior_section'
-		);
 	}
 
 	public function sanitize( $input ) {
+		$server_key = isset( $input['server_key'] ) ? sanitize_text_field( $input['server_key'] ) : '';
+		if ( ! empty( $input['clear_server_key'] ) ) {
+			$server_key = '';
+		} elseif ( '' === $server_key && ! empty( $input['keep_server_key'] ) ) {
+			$server_key = self::get_options()['server_key'];
+		}
+
 		return array(
 			'site_key'    => isset( $input['site_key'] ) ? sanitize_text_field( $input['site_key'] ) : '',
-			'server_key'  => isset( $input['server_key'] ) ? sanitize_text_field( $input['server_key'] ) : '',
+			'server_key'  => $server_key,
 			'strict_mode' => empty( $input['strict_mode'] ) ? 0 : 1,
 			'all_forms'   => empty( $input['all_forms'] ) ? 0 : 1,
 		);
@@ -143,45 +102,6 @@ class SSCEF_Settings {
 				'strict_mode' => 0,
 				'all_forms'   => 0,
 			)
-		);
-	}
-
-	public function field_site_key() {
-		$options = self::get_options();
-		printf(
-			'<input type="text" class="regular-text" name="%1$s[site_key]" value="%2$s" autocomplete="off">',
-			esc_attr( self::OPTION_NAME ),
-			esc_attr( $options['site_key'] )
-		);
-	}
-
-	public function field_server_key() {
-		$options = self::get_options();
-		printf(
-			'<input type="text" class="regular-text" name="%1$s[server_key]" value="%2$s" autocomplete="off">',
-			esc_attr( self::OPTION_NAME ),
-			esc_attr( $options['server_key'] )
-		);
-	}
-
-	public function field_strict_mode() {
-		$options = self::get_options();
-		printf(
-			'<label><input type="checkbox" name="%1$s[strict_mode]" value="1" %2$s> %3$s</label>',
-			esc_attr( self::OPTION_NAME ),
-			checked( ! empty( $options['strict_mode'] ), true, false ),
-			esc_html__( 'Блокировать отправку формы, если проверить токен у Yandex не удалось', 'sergeev-studio-captcha-for-elementor-forms' )
-		);
-	}
-
-	public function field_all_forms() {
-		$options = self::get_options();
-		printf(
-			'<label><input type="checkbox" name="%1$s[all_forms]" value="1" %2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_attr( self::OPTION_NAME ),
-			checked( ! empty( $options['all_forms'] ), true, false ),
-			esc_html__( 'Защищать все формы Elementor Pro автоматически', 'sergeev-studio-captcha-for-elementor-forms' ),
-			esc_html__( 'Капча добавляется в каждую форму сайта, включая формы во всплывающих окнах, — добавлять поле вручную не нужно. Скрипт Яндекса загружается только на страницах, где есть форма. После включения сбросьте кэш плагина оптимизации, если он есть.', 'sergeev-studio-captcha-for-elementor-forms' )
 		);
 	}
 
@@ -242,7 +162,7 @@ class SSCEF_Settings {
 				$stats[ $type ][ $today ] = ( isset( $stats[ $type ][ $today ] ) ? (int) $stats[ $type ][ $today ] : 0 ) + (int) $count;
 			}
 
-			$cutoff = gmdate( 'Y-m-d', time() - 30 * DAY_IN_SECONDS );
+			$cutoff = gmdate( 'Y-m-d', time() - 29 * DAY_IN_SECONDS );
 			foreach ( array( 'passed', 'blocked', 'fail_open' ) as $bucket ) {
 				if ( empty( $stats[ $bucket ] ) || ! is_array( $stats[ $bucket ] ) ) {
 					continue;
@@ -274,15 +194,19 @@ class SSCEF_Settings {
 	public static function get_totals() {
 		$stats = get_option( self::STATS_OPTION, array() );
 
-		$sum = static function ( $bucket ) use ( $stats ) {
-			return ( ! empty( $stats[ $bucket ] ) && is_array( $stats[ $bucket ] ) ) ? array_sum( $stats[ $bucket ] ) : 0;
-		};
+		// Включаем сегодняшний день. При отсутствии отправок старые записи
+		// могут оставаться в опции до следующего flush().
+		$cutoff = gmdate( 'Y-m-d', time() - 29 * DAY_IN_SECONDS );
+		$totals = array( 'passed' => 0, 'blocked' => 0, 'fail_open' => 0 );
+		foreach ( array_keys( $totals ) as $bucket ) {
+			foreach ( (array) ( $stats[ $bucket ] ?? array() ) as $day => $count ) {
+				if ( $day >= $cutoff ) {
+					$totals[ $bucket ] += (int) $count;
+				}
+			}
+		}
 
-		return array(
-			'passed'    => (int) $sum( 'passed' ),
-			'blocked'   => (int) $sum( 'blocked' ),
-			'fail_open' => (int) $sum( 'fail_open' ),
-		);
+		return $totals;
 	}
 
 	public static function get_log() {
@@ -425,7 +349,7 @@ class SSCEF_Settings {
 			'status' => $keys_ok ? 'ok' : 'fail',
 			'detail' => $keys_ok
 				? __( 'Site key и Server key сохранены.', 'sergeev-studio-captcha-for-elementor-forms' )
-				: __( 'Заполните оба поля ниже и сохраните настройки.', 'sergeev-studio-captcha-for-elementor-forms' ),
+				: __( 'Заполните оба поля и сохраните настройки.', 'sergeev-studio-captcha-for-elementor-forms' ),
 		);
 
 		if ( ! empty( $options['server_key'] ) ) {
@@ -461,11 +385,11 @@ class SSCEF_Settings {
 						'status' => 'fail',
 						'detail' => __( 'Yandex отвечает, но Server key не принят — проверьте серверный ключ.', 'sergeev-studio-captcha-for-elementor-forms' ),
 					);
-				} elseif ( isset( $body['status'] ) ) {
+				} elseif ( 200 === $code && isset( $body['status'] ) && in_array( $body['status'], array( 'ok', 'failed' ), true ) ) {
 					$checks[] = array(
 						'label'  => __( 'Связь с Yandex SmartCaptcha', 'sergeev-studio-captcha-for-elementor-forms' ),
 						'status' => 'ok',
-						'detail' => __( 'Yandex отвечает, проверка токенов на сервере работает.', 'sergeev-studio-captcha-for-elementor-forms' ),
+						'detail' => __( 'Сервер сайта получил ответ Яндекса. Чтобы проверить форму, отправьте тестовую заявку.', 'sergeev-studio-captcha-for-elementor-forms' ),
 					);
 				} else {
 					$checks[] = array(
@@ -506,153 +430,10 @@ class SSCEF_Settings {
 		$options    = self::get_options();
 		$optimizers = self::detected_optimizers();
 		$totals     = self::get_totals();
-		$forms      = self::get_protected_forms();
+		$keys_ok    = ! empty( $options['site_key'] ) && ! empty( $options['server_key'] );
+		$forms      = $keys_ok && empty( $options['all_forms'] ) ? self::get_protected_forms() : array();
 		$log        = self::get_log();
-		?>
-		<div class="wrap">
-			<h1><?php esc_html_e( 'Yandex SmartCaptcha для форм Elementor', 'sergeev-studio-captcha-for-elementor-forms' ); ?></h1>
 
-			<?php if ( empty( $options['site_key'] ) || empty( $options['server_key'] ) ) : ?>
-				<div class="notice notice-warning">
-					<p><?php esc_html_e( 'Укажите оба ключа, чтобы защита форм заработала.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
-				</div>
-			<?php else : ?>
-				<div class="notice notice-success">
-					<?php if ( ! empty( $options['all_forms'] ) ) : ?>
-						<p><?php esc_html_e( 'Ключи заданы. Включена защита всех форм Elementor Pro — поле капчи добавлять не нужно.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
-					<?php else : ?>
-						<p><?php esc_html_e( 'Ключи заданы. Теперь в редакторе формы Elementor добавьте поле типа «Yandex SmartCaptcha» в те формы, которые нужно защитить, или включите ниже защиту всех форм.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
-					<?php endif; ?>
-				</div>
-			<?php endif; ?>
-
-			<?php if ( $optimizers ) : ?>
-				<div class="notice notice-warning">
-					<p>
-						<strong><?php esc_html_e( 'Обнаружены плагины оптимизации:', 'sergeev-studio-captcha-for-elementor-forms' ); ?></strong>
-						<?php echo esc_html( implode( ', ', $optimizers ) ); ?>.
-						<?php esc_html_e( 'Плагин сам добавляет свои скрипты в их исключения, но «локализацию внешних скриптов» для домена smartcaptcha.yandexcloud.net нужно отключить вручную в настройках плагина оптимизации, иначе captcha.js не загрузится у обычных посетителей. После изменений сбросьте кэш и проверьте форму в приватном окне.', 'sergeev-studio-captcha-for-elementor-forms' ); ?>
-					</p>
-				</div>
-			<?php else : ?>
-				<div class="notice notice-info">
-					<p>
-						<strong><?php esc_html_e( 'Плагины оптимизации.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></strong>
-						<?php esc_html_e( 'Плагин автоматически исключает свои скрипты из WP Rocket, Clearfy, LiteSpeed Cache, Perfmatters и SG Optimizer. Если позже подключите такой плагин — не «локализуйте» домен smartcaptcha.yandexcloud.net и проверяйте форму в приватном окне браузера.', 'sergeev-studio-captcha-for-elementor-forms' ); ?>
-					</p>
-				</div>
-			<?php endif; ?>
-
-			<h2><?php esc_html_e( 'Проверка соединения', 'sergeev-studio-captcha-for-elementor-forms' ); ?></h2>
-			<p>
-				<button type="button" class="button" id="ysc-health-run"><?php esc_html_e( 'Проверить капчу', 'sergeev-studio-captcha-for-elementor-forms' ); ?></button>
-				<span class="spinner" id="ysc-health-spinner" style="float:none;margin:0 0 0 6px;"></span>
-			</p>
-			<div id="ysc-health-results"></div>
-
-			<h2><?php esc_html_e( 'Защищённые формы', 'sergeev-studio-captcha-for-elementor-forms' ); ?></h2>
-			<?php if ( ! empty( $options['all_forms'] ) ) : ?>
-				<p><?php esc_html_e( 'Включена защита всех форм: капча стоит в каждой форме Elementor Pro на сайте.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
-			<?php elseif ( $forms ) : ?>
-				<table class="widefat striped" style="max-width:820px;">
-					<thead>
-						<tr>
-							<th><?php esc_html_e( 'Форма', 'sergeev-studio-captcha-for-elementor-forms' ); ?></th>
-							<th><?php esc_html_e( 'Страница / шаблон', 'sergeev-studio-captcha-for-elementor-forms' ); ?></th>
-						</tr>
-					</thead>
-					<tbody>
-						<?php foreach ( $forms as $row ) : ?>
-							<tr>
-								<td><?php echo esc_html( $row['form'] ); ?></td>
-								<td>
-									<?php if ( ! empty( $row['edit_link'] ) ) : ?>
-										<a href="<?php echo esc_url( $row['edit_link'] ); ?>"><?php echo esc_html( $row['post_title'] ? $row['post_title'] : ( '#' . $row['post_id'] ) ); ?></a>
-									<?php else : ?>
-										<?php echo esc_html( $row['post_title'] ? $row['post_title'] : ( '#' . $row['post_id'] ) ); ?>
-									<?php endif; ?>
-								</td>
-							</tr>
-						<?php endforeach; ?>
-					</tbody>
-				</table>
-			<?php else : ?>
-				<div class="notice notice-warning inline">
-					<p><?php esc_html_e( 'Ни в одной форме Elementor нет поля «Yandex SmartCaptcha» — защита сейчас не применяется. Добавьте поле в редакторе формы.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
-				</div>
-			<?php endif; ?>
-
-			<h2><?php esc_html_e( 'Статистика за 30 дней', 'sergeev-studio-captcha-for-elementor-forms' ); ?></h2>
-			<p>
-				<?php
-				printf(
-					/* translators: %d: количество */
-					esc_html__( 'Капча пройдена: %d', 'sergeev-studio-captcha-for-elementor-forms' ),
-					(int) $totals['passed']
-				);
-				?>
-				<br>
-				<?php
-				printf(
-					/* translators: %d: количество */
-					esc_html__( 'Заблокировано отправок: %d', 'sergeev-studio-captcha-for-elementor-forms' ),
-					(int) $totals['blocked']
-				);
-				?>
-				<br>
-				<?php
-				printf(
-					/* translators: %d: количество */
-					esc_html__( 'Пропущено без проверки (Yandex был недоступен): %d', 'sergeev-studio-captcha-for-elementor-forms' ),
-					(int) $totals['fail_open']
-				);
-				?>
-			</p>
-			<p class="description">
-				<?php esc_html_e( '«Капча пройдена» — токен принят Yandex. Это не то же самое, что число полученных заявок: форма может не отправиться из-за других полей.', 'sergeev-studio-captcha-for-elementor-forms' ); ?>
-			</p>
-
-			<h2><?php esc_html_e( 'Последние блокировки', 'sergeev-studio-captcha-for-elementor-forms' ); ?></h2>
-			<?php if ( $log ) : ?>
-				<table class="widefat striped" style="max-width:820px;">
-					<thead>
-						<tr>
-							<th style="width:170px;"><?php esc_html_e( 'Время', 'sergeev-studio-captcha-for-elementor-forms' ); ?></th>
-							<th style="width:200px;"><?php esc_html_e( 'Форма', 'sergeev-studio-captcha-for-elementor-forms' ); ?></th>
-							<th><?php esc_html_e( 'Причина', 'sergeev-studio-captcha-for-elementor-forms' ); ?></th>
-						</tr>
-					</thead>
-					<tbody>
-						<?php foreach ( $log as $entry ) : ?>
-							<tr>
-								<td><?php echo esc_html( wp_date( 'j M Y, H:i', (int) $entry['time'] ) ); ?></td>
-								<td><?php echo esc_html( '' !== $entry['form'] ? $entry['form'] : '—' ); ?></td>
-								<td><?php echo esc_html( self::reason_label( $entry['reason'] ) ); ?></td>
-							</tr>
-						<?php endforeach; ?>
-					</tbody>
-				</table>
-				<p class="description">
-					<?php
-					printf(
-						/* translators: %d: количество записей */
-						esc_html__( 'Хранятся последние %d записей. Телефоны и IP не записываются.', 'sergeev-studio-captcha-for-elementor-forms' ),
-						(int) self::LOG_LIMIT
-					);
-					?>
-				</p>
-			<?php else : ?>
-				<p class="description"><?php esc_html_e( 'Пока пусто.', 'sergeev-studio-captcha-for-elementor-forms' ); ?></p>
-			<?php endif; ?>
-
-			<form action="options.php" method="post">
-				<?php
-				settings_fields( 'sscef_settings_group' );
-				do_settings_sections( 'ysc-smartcaptcha' );
-				submit_button();
-				?>
-			</form>
-		</div>
-		<?php
+		require SSCEF_PATH . 'includes/views/settings.php';
 	}
 }
